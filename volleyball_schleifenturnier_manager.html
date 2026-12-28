@@ -1,0 +1,2394 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Volleyball Schleifenturnier Manager</title>
+    <!-- QR-Code Generator Bibliothek für den Live-Check-in -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- PeerJS (WebRTC) für automatischen Live-Check-in ohne eigene Server-/Datenbank-Einrichtung -->
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <style>
+        /* ==========================================================================
+           Design Tokens & Basis-Styles
+           ========================================================================== */
+        :root {
+            --bg-dark: #0f172a;       /* Tiefes Schieferblau */
+            --bg-card: #1e293b;       /* Karten-Hintergrund */
+            --bg-card-hover: #273549;
+            --bg-input: #0b1120;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --accent-amber: #f59e0b;  /* Volleyball Orange/Amber */
+            --accent-amber-hover: #d97706;
+            --accent-teal: #14b8a6;   /* Türkis für Team B / Erfolg */
+            --accent-teal-hover: #0d9488;
+            --danger: #ef4444;
+            --danger-hover: #dc2626;
+            --border: #334155;
+            --radius: 14px;
+            --shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.35), 0 8px 10px -6px rgba(0, 0, 0, 0.25);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            line-height: 1.5;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* ==========================================================================
+           Header & Navigation
+           ========================================================================== */
+        header {
+            background-color: rgba(15, 23, 42, 0.95);
+            border-bottom: 1px solid var(--border);
+            position: sticky;
+            top: 0;
+            z-index: 40;
+            backdrop-filter: blur(8px);
+        }
+
+        .header-inner {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 1rem 1.25rem;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .brand-icon {
+            width: 42px;
+            height: 42px;
+            background: linear-gradient(135deg, var(--accent-amber), #ea580c);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 12px rgba(245, 158, 11, 0.35);
+            flex-shrink: 0;
+        }
+
+        .brand h1 {
+            font-size: 1.25rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            line-height: 1.1;
+        }
+
+        .brand span {
+            font-size: 0.75rem;
+            color: var(--accent-amber);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .nav-tabs {
+            display: flex;
+            gap: 0.5rem;
+            background-color: var(--bg-input);
+            padding: 0.35rem;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            width: 100%;
+            max-width: 480px;
+        }
+
+        .tab-btn {
+            flex: 1;
+            background: transparent;
+            color: var(--text-muted);
+            border: none;
+            padding: 0.65rem 0.9rem;
+            border-radius: 9px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            white-space: nowrap;
+        }
+
+        .tab-btn:hover {
+            color: var(--text-main);
+            background-color: rgba(255, 255, 255, 0.05);
+        }
+
+        .tab-btn.active {
+            background-color: var(--bg-card);
+            color: var(--accent-amber);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+        }
+
+        /* ==========================================================================
+           Main Layout & Cards
+           ========================================================================== */
+        main {
+            flex: 1;
+            max-width: 1200px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 1.5rem 1.25rem 3rem;
+        }
+
+        .tab-panel {
+            display: none;
+            animation: fadeIn 0.25s ease;
+        }
+
+        .tab-panel.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 1.25rem;
+            box-shadow: var(--shadow);
+            margin-bottom: 1.25rem;
+        }
+
+        .card-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            margin-bottom: 1rem;
+            padding-bottom: 0.75rem;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .card-title {
+            font-size: 1.15rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        /* ==========================================================================
+           Buttons & Inputs
+           ========================================================================== */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            padding: 0.75rem 1.25rem;
+            border-radius: 10px;
+            font-size: 0.95rem;
+            font-weight: 700;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-decoration: none;
+            min-height: 44px; /* Touch-freundlich */
+        }
+
+        .btn:active {
+            transform: scale(0.98);
+        }
+
+        .btn-primary {
+            background-color: var(--accent-amber);
+            color: #0f172a;
+        }
+        .btn-primary:hover { background-color: var(--accent-amber-hover); }
+
+        .btn-teal {
+            background-color: var(--accent-teal);
+            color: #0f172a;
+        }
+        .btn-teal:hover { background-color: var(--accent-teal-hover); }
+
+        .btn-secondary {
+            background-color: #334155;
+            color: var(--text-main);
+        }
+        .btn-secondary:hover { background-color: #475569; }
+
+        .btn-danger {
+            background-color: rgba(239, 68, 68, 0.15);
+            color: #fca5a5;
+            border: 1px solid rgba(239, 68, 68, 0.4);
+        }
+        .btn-danger:hover {
+            background-color: var(--danger);
+            color: #fff;
+        }
+
+        .btn-sm {
+            padding: 0.45rem 0.85rem;
+            font-size: 0.85rem;
+            min-height: 36px;
+        }
+
+        input[type="text"],
+        input[type="number"],
+        textarea,
+        select {
+            background-color: var(--bg-input);
+            color: var(--text-main);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            padding: 0.65rem 0.85rem;
+            font-size: 0.95rem;
+            font-family: inherit;
+            width: 100%;
+            transition: border-color 0.2s ease;
+        }
+
+        input:focus, textarea:focus, select:focus {
+            outline: none;
+            border-color: var(--accent-amber);
+        }
+
+        label {
+            display: block;
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            font-weight: 600;
+            margin-bottom: 0.35rem;
+        }
+
+        /* ==========================================================================
+           Tab 1: Spieler-Verwaltung
+           ========================================================================== */
+        .settings-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            align-items: end;
+        }
+
+        .info-pill-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+            margin-top: 1rem;
+        }
+
+        .info-pill {
+            background-color: var(--bg-input);
+            border: 1px solid var(--border);
+            padding: 0.5rem 0.9rem;
+            border-radius: 999px;
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+
+        .info-pill strong {
+            color: var(--text-main);
+        }
+
+        .warning-banner {
+            margin-top: 1rem;
+            background-color: rgba(245, 158, 11, 0.14);
+            border: 1px solid rgba(245, 158, 11, 0.45);
+            border-left: 4px solid var(--accent-amber);
+            color: #fde68a;
+            padding: 0.75rem 1rem;
+            border-radius: 10px;
+            font-size: 0.9rem;
+            font-weight: 500;
+            display: none;
+        }
+
+        .players-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+            gap: 0.75rem;
+            margin-top: 1rem;
+        }
+
+        .player-input-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            background-color: var(--bg-input);
+            padding: 0.35rem 0.5rem;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+        }
+
+        .player-num {
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: var(--accent-amber);
+            min-width: 24px;
+            text-align: right;
+        }
+
+        .player-input-item input {
+            border: none;
+            background: transparent;
+            padding: 0.35rem;
+            font-size: 0.9rem;
+        }
+
+        .player-input-item input:focus {
+            background-color: rgba(255, 255, 255, 0.04);
+            border-radius: 6px;
+        }
+
+        /* ==========================================================================
+           Tab 2: Turnier / Runden
+           ========================================================================== */
+        .round-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            margin-bottom: 1.25rem;
+        }
+
+        .courts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+            gap: 1.25rem;
+        }
+
+        .court-card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            overflow: hidden;
+            box-shadow: var(--shadow);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .court-header {
+            background: linear-gradient(90deg, #1e293b, #0f172a);
+            padding: 0.85rem 1.15rem;
+            border-bottom: 2px solid var(--accent-amber);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .court-title {
+            font-size: 1.1rem;
+            font-weight: 800;
+            color: var(--accent-amber);
+            letter-spacing: 0.02em;
+        }
+
+        .court-status {
+            font-size: 0.75rem;
+            padding: 0.25rem 0.6rem;
+            border-radius: 999px;
+            font-weight: 700;
+            background-color: rgba(255, 255, 255, 0.08);
+            color: var(--text-muted);
+        }
+
+        .court-status.done {
+            background-color: rgba(20, 184, 166, 0.2);
+            color: var(--accent-teal);
+        }
+
+        .court-body {
+            padding: 1.15rem;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .teams-split {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.75rem;
+        }
+
+        .team-box {
+            background-color: var(--bg-input);
+            border-radius: 10px;
+            padding: 0.75rem;
+            border: 1px solid var(--border);
+        }
+
+        .team-box.team-a { border-top: 3px solid var(--accent-amber); }
+        .team-box.team-b { border-top: 3px solid var(--accent-teal); }
+
+        .team-label {
+            font-size: 0.75rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 0.5rem;
+        }
+
+        .team-a .team-label { color: var(--accent-amber); }
+        .team-b .team-label { color: var(--accent-teal); }
+
+        .referee-box {
+            background-color: rgba(139, 92, 246, 0.12);
+            border: 1px solid rgba(139, 92, 246, 0.4);
+            border-left: 4px solid #a78bfa;
+            border-radius: 10px;
+            padding: 0.65rem 0.85rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+        }
+
+        .referee-label {
+            font-size: 0.72rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #c4b5fd;
+        }
+
+        .referee-names {
+            font-size: 0.92rem;
+            font-weight: 700;
+            color: var(--text-main);
+        }
+
+        .player-list {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+
+        .score-box {
+            background-color: rgba(15, 23, 42, 0.7);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 0.75rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.75rem;
+            margin-top: auto;
+        }
+
+        .score-input {
+            width: 78px !important;
+            text-align: center;
+            font-size: 1.4rem !important;
+            font-weight: 800;
+            padding: 0.45rem !important;
+        }
+
+        .score-sep {
+            font-size: 1.4rem;
+            font-weight: 800;
+            color: var(--text-muted);
+        }
+
+        .history-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-top: 0.5rem;
+        }
+
+        .history-chip {
+            background-color: var(--bg-input);
+            border: 1px solid var(--border);
+            color: var(--text-muted);
+            padding: 0.4rem 0.85rem;
+            border-radius: 999px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .history-chip:hover {
+            border-color: var(--accent-amber);
+            color: var(--text-main);
+        }
+
+        .history-chip.active {
+            background-color: var(--accent-amber);
+            border-color: var(--accent-amber);
+            color: #0f172a;
+        }
+
+        /* ==========================================================================
+           Tab 3: Rangliste (Tabelle)
+           ========================================================================== */
+        .table-wrap {
+            overflow-x: auto;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 0.92rem;
+            background-color: var(--bg-input);
+        }
+
+        th, td {
+            padding: 0.8rem 0.95rem;
+            border-bottom: 1px solid var(--border);
+        }
+
+        th {
+            background-color: #162032;
+            color: var(--text-muted);
+            font-weight: 700;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            white-space: nowrap;
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        tbody tr:hover {
+            background-color: rgba(255, 255, 255, 0.03);
+        }
+
+        .rank-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 28px;
+            height: 28px;
+            border-radius: 8px;
+            font-weight: 800;
+            font-size: 0.85rem;
+            background-color: var(--bg-card);
+            color: var(--text-muted);
+        }
+
+        .rank-1 { background-color: #f59e0b; color: #0f172a; }
+        .rank-2 { background-color: #cbd5e1; color: #0f172a; }
+        .rank-3 { background-color: #b45309; color: #fff; }
+
+        .diff-pos { color: var(--accent-teal); font-weight: 700; }
+        .diff-neg { color: #f87171; font-weight: 700; }
+
+        /* ==========================================================================
+           Benachrichtigungen (Toast) & Eigenes Modal (statt alert/confirm)
+           ========================================================================== */
+        #toast-container {
+            position: fixed;
+            bottom: 1.25rem;
+            right: 1.25rem;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .toast {
+            background-color: var(--bg-card);
+            color: var(--text-main);
+            border: 1px solid var(--border);
+            border-left: 4px solid var(--accent-teal);
+            padding: 0.85rem 1.2rem;
+            border-radius: 10px;
+            box-shadow: var(--shadow);
+            font-size: 0.9rem;
+            font-weight: 600;
+            animation: slideIn 0.25s ease;
+        }
+
+        .toast.warning { border-left-color: var(--accent-amber); }
+        .toast.error { border-left-color: var(--danger); }
+
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background-color: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(4px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 90;
+            padding: 1rem;
+        }
+
+        .modal-overlay.open {
+            display: flex;
+        }
+
+        .modal-box {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 1.5rem;
+            max-width: 440px;
+            width: 100%;
+            box-shadow: var(--shadow);
+        }
+
+        .modal-box h3 {
+            font-size: 1.2rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .modal-box p {
+            color: var(--text-muted);
+            font-size: 0.95rem;
+            margin-bottom: 1.25rem;
+        }
+
+        .modal-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 0.75rem;
+        }
+
+        /* ==========================================================================
+           QR-Code Modal & Live Check-in Ansicht (Spieler-Modus)
+           ========================================================================== */
+        .qr-modal-box {
+            max-width: 500px;
+            text-align: center;
+        }
+
+        .qr-canvas-wrap {
+            background-color: #ffffff;
+            padding: 1rem;
+            border-radius: 14px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            margin: 1rem auto;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+        }
+
+        .qr-canvas-wrap img,
+        .qr-canvas-wrap canvas {
+            display: block;
+            max-width: 100%;
+            height: auto;
+        }
+
+        .live-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            font-size: 0.78rem;
+            font-weight: 700;
+            padding: 0.25rem 0.7rem;
+            border-radius: 999px;
+            background-color: rgba(20, 184, 166, 0.16);
+            color: var(--accent-teal);
+            border: 1px solid rgba(20, 184, 166, 0.35);
+        }
+
+        .live-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: var(--accent-teal);
+            animation: pulseDot 1.6s infinite;
+        }
+
+        @keyframes pulseDot {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.8); }
+        }
+
+        .checkin-link-row {
+            display: flex;
+            gap: 0.5rem;
+            margin: 0.75rem 0;
+        }
+
+        .checkin-link-row input {
+            font-size: 0.82rem;
+            color: var(--text-muted);
+        }
+
+        .qr-recent-list {
+            background-color: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 0.75rem;
+            margin: 0.85rem 0 1.15rem;
+            text-align: left;
+            max-height: 130px;
+            overflow-y: auto;
+            font-size: 0.85rem;
+        }
+
+        .qr-recent-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+            margin-top: 0.45rem;
+        }
+
+        .qr-tag {
+            background-color: rgba(20, 184, 166, 0.15);
+            color: var(--accent-teal);
+            border: 1px solid rgba(20, 184, 166, 0.3);
+            padding: 0.2rem 0.55rem;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 600;
+        }
+
+        .checkin-screen {
+            display: none;
+            min-height: 100vh;
+            padding: 1.5rem 1rem;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .checkin-screen.active {
+            display: flex;
+        }
+
+        .checkin-card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            padding: 2rem 1.5rem;
+            max-width: 430px;
+            width: 100%;
+            box-shadow: var(--shadow);
+            text-align: center;
+        }
+
+        .checkin-success-box {
+            display: none;
+            background-color: rgba(20, 184, 166, 0.14);
+            border: 1px solid rgba(20, 184, 166, 0.4);
+            border-radius: 12px;
+            padding: 1.25rem;
+            margin: 1rem 0;
+        }
+
+        /* Responsive Feinschliff */
+        @media (max-width: 640px) {
+            .header-inner { padding: 0.85rem 1rem; }
+            .teams-split { grid-template-columns: 1fr; }
+            .tab-btn { font-size: 0.82rem; padding: 0.55rem 0.5rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Kopfzeile & Navigation -->
+    <header>
+        <div class="header-inner">
+            <div class="brand">
+                <div class="brand-icon" aria-hidden="true">
+                    <!-- Volleyball SVG Icon -->
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <path d="M11.1 7.1a16.55 16.55 0 0 1 10.9 4"></path>
+                        <path d="M12 12a12.6 12.6 0 0 1-8.7 5"></path>
+                        <path d="M16.8 13.6a16.55 16.55 0 0 1-9 7.5"></path>
+                        <path d="M20.7 17a12.8 12.8 0 0 0-8.7-5 13.3 13.3 0 0 1 0-10"></path>
+                        <path d="M6.3 3.8a16.55 16.55 0 0 0 1.9 11.5"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1>Schleifenturnier</h1>
+                    <span id="sync-status-label">Volleyball Manager &bull; Live Check-in</span>
+                </div>
+            </div>
+
+            <nav class="nav-tabs" role="tablist" aria-label="Hauptnavigation">
+                <button class="tab-btn active" data-tab="players" role="tab">1. Spieler</button>
+                <button class="tab-btn" data-tab="rounds" role="tab">2. Turnier / Runden</button>
+                <button class="tab-btn" data-tab="standings" role="tab">3. Rangliste</button>
+            </nav>
+        </div>
+    </header>
+
+    <main>
+        <!-- =================================================================
+             TAB 1: SPIELER-VERWALTUNG
+             ================================================================= -->
+        <section id="tab-players" class="tab-panel active">
+            <div class="card">
+                <div class="card-header">
+                    <h2 class="card-title">Turnier-Einstellungen</h2>
+                    <button id="btn-apply-settings" class="btn btn-primary btn-sm">Einstellungen übernehmen</button>
+                </div>
+
+                <div class="settings-grid">
+                    <div>
+                        <label for="input-player-count">Anzahl Spieler</label>
+                        <input type="number" id="input-player-count" min="4" max="120" value="30">
+                    </div>
+                    <div>
+                        <label for="input-court-count">Anzahl Felder (je 2 Teams)</label>
+                        <input type="number" id="input-court-count" min="1" max="20" value="3">
+                    </div>
+                    <div>
+                        <label for="select-team-size">Spieler pro Team (Teamgröße)</label>
+                        <select id="select-team-size">
+                            <option value="2">2 vs. 2</option>
+                            <option value="3">3 vs. 3</option>
+                            <option value="4" selected>4 vs. 4</option>
+                            <option value="5">5 vs. 5</option>
+                            <option value="6">6 vs. 6</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="select-ref-count">Schiedsrichter pro Feld</label>
+                        <select id="select-ref-count">
+                            <option value="0">0 Schiedsrichter</option>
+                            <option value="1">1 Schiedsrichter</option>
+                            <option value="2" selected>2 Schiedsrichter</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="info-pill-row" id="setup-summary">
+                    <!-- Wird per JS befüllt -->
+                </div>
+                <div class="warning-banner" id="setup-warning"></div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2 class="card-title">Spielerliste (QR-Check-in, Bulk-Import oder einzeln)</h2>
+                    <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+                        <button id="btn-open-qr" class="btn btn-primary btn-sm">QR-Code Check-in</button>
+                        <button id="btn-add-player" class="btn btn-teal btn-sm">+ Spieler hinzufügen</button>
+                        <button id="btn-toggle-bulk" class="btn btn-secondary btn-sm">Als Textliste einfügen</button>
+                    </div>
+                </div>
+
+                <div id="bulk-container" style="display: none; margin-bottom: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border);">
+                    <label for="textarea-bulk">Spielernamen (ein Name pro Zeile)</label>
+                    <textarea id="textarea-bulk" rows="6" placeholder="Max&#10;Anna&#10;Tom&#10;..."></textarea>
+                    <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.65rem;">
+                        <button id="btn-cancel-bulk" class="btn btn-secondary btn-sm">Abbrechen</button>
+                        <button id="btn-import-bulk" class="btn btn-primary btn-sm">Liste übernehmen</button>
+                    </div>
+                </div>
+
+                <div id="players-grid" class="players-grid">
+                    <!-- Spieler-Eingabefelder werden per JS generiert -->
+                </div>
+            </div>
+        </section>
+
+        <!-- =================================================================
+             TAB 2: TURNIER / RUNDEN
+             ================================================================= -->
+        <section id="tab-rounds" class="tab-panel">
+            <div class="card">
+                <div class="round-toolbar">
+                    <div>
+                        <h2 class="card-title" id="current-round-title">Noch keine Runde gestartet</h2>
+                        <p style="font-size: 0.85rem; color: var(--text-muted);" id="current-round-subtitle">
+                            Klicke auf „Neue Runde auslosen“, um alle Spieler zufällig auf die Felder zu verteilen.
+                        </p>
+                    </div>
+                    <div style="display: flex; flex-wrap: wrap; gap: 0.65rem;">
+                        <button id="btn-reshuffle" class="btn btn-secondary" style="display: none;">Aktuelle Runde neu mischen</button>
+                        <button id="btn-new-round" class="btn btn-primary">Neue Runde auslosen</button>
+                    </div>
+                </div>
+
+                <div id="history-container" style="display: none; border-top: 1px solid var(--border); padding-top: 0.85rem;">
+                    <span style="font-size: 0.8rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Runden-Historie:</span>
+                    <div class="history-list" id="history-list"></div>
+                </div>
+            </div>
+
+            <div id="courts-container" class="courts-grid">
+                <!-- Feld-Karten werden per JS generiert -->
+            </div>
+
+            <div id="round-footer-actions" style="display: none; margin-top: 1.5rem; justify-content: flex-end; gap: 0.75rem; flex-wrap: wrap;">
+                <button id="btn-complete-round" class="btn btn-teal">Runde abschließen &amp; Punkte werten</button>
+            </div>
+        </section>
+
+        <!-- =================================================================
+             TAB 3: LIVE-RANGLISTE
+             ================================================================= -->
+        <section id="tab-standings" class="tab-panel">
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h2 class="card-title">Live-Rangliste (Einzelwertung)</h2>
+                        <p style="font-size: 0.8rem; color: var(--text-muted);">
+                            Sortierung: 1. Wertungspunkte (Sieg = 2, Unentschieden = 1) &bull; 2. Punktedifferenz &bull; 3. Erzielte Punkte
+                        </p>
+                    </div>
+                    <div style="display: flex; flex-wrap: wrap; gap: 0.6rem;">
+                        <button id="btn-export-csv" class="btn btn-teal btn-sm">CSV exportieren</button>
+                        <button id="btn-reset-tournament" class="btn btn-danger btn-sm">Turnier zurücksetzen</button>
+                    </div>
+                </div>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Platz</th>
+                                <th>Spieler</th>
+                                <th>Spiele</th>
+                                <th>Siege</th>
+                                <th>W-Pkt</th>
+                                <th>Diff</th>
+                                <th>Punkte</th>
+                                <th>Pfiffe</th>
+                                <th>Pausen</th>
+                            </tr>
+                        </thead>
+                        <tbody id="standings-body">
+                            <!-- Wird per JS befüllt -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- =================================================================
+         SPIELER CHECK-IN ANSICHT (Wird per QR-Code auf dem Handy geöffnet)
+         ================================================================= -->
+    <section id="checkin-view" class="checkin-screen" aria-label="Spieler Check-in">
+        <div class="checkin-card">
+            <div class="brand-icon" style="margin: 0 auto 1rem; width: 54px; height: 54px;">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <path d="M11.1 7.1a16.55 16.55 0 0 1 10.9 4"></path>
+                    <path d="M12 12a12.6 12.6 0 0 1-8.7 5"></path>
+                    <path d="M16.8 13.6a16.55 16.55 0 0 1-9 7.5"></path>
+                    <path d="M20.7 17a12.8 12.8 0 0 0-8.7-5 13.3 13.3 0 0 1 0-10"></path>
+                    <path d="M6.3 3.8a16.55 16.55 0 0 0 1.9 11.5"></path>
+                </svg>
+            </div>
+            <h2 style="font-size: 1.45rem; font-weight: 800; margin-bottom: 0.35rem;">Volleyball Check-in</h2>
+            <p style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 1.25rem;">
+                Trage deinen Namen ein, um direkt in die Turnierliste aufgenommen zu werden.
+            </p>
+            <div style="margin-bottom: 1.25rem;">
+                <span class="live-badge"><span class="live-dot"></span> Turnier-Code: <strong id="checkin-room-display">---</strong></span>
+            </div>
+
+            <form id="checkin-form">
+                <div style="text-align: left; margin-bottom: 1rem;">
+                    <label for="input-checkin-name">Dein Vor- &amp; Nachname</label>
+                    <input type="text" id="input-checkin-name" placeholder="z. B. Max Mustermann" autocomplete="name" maxlength="40" required>
+                </div>
+                <button type="submit" id="btn-submit-checkin" class="btn btn-primary" style="width: 100%;">
+                    Jetzt anmelden
+                </button>
+            </form>
+
+            <div id="checkin-success" class="checkin-success-box">
+                <div style="font-size: 1.15rem; font-weight: 800; color: var(--accent-teal); margin-bottom: 0.3rem;">
+                    Anmeldung erfolgreich!
+                </div>
+                <p id="checkin-success-text" style="font-size: 0.9rem; color: var(--text-main); margin-bottom: 0.85rem;"></p>
+                <button id="btn-checkin-another" class="btn btn-secondary btn-sm" style="width: 100%;">
+                    Weitere Person anmelden
+                </button>
+            </div>
+
+            <div id="checkin-back-wrap" style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border); display: none;">
+                <button id="btn-back-to-manager" class="btn btn-secondary btn-sm" style="width: 100%;">
+                    Zurück zum Turnier-Manager
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- QR-Code Check-in Modal -->
+    <div id="qr-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title">
+        <div class="modal-box qr-modal-box">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem;">
+                <h3 id="qr-modal-title" style="margin: 0;">Live-Check-in per QR-Code</h3>
+                <span class="live-badge"><span class="live-dot"></span> <span id="qr-live-status">Live</span></span>
+            </div>
+            <p style="margin-bottom: 0.5rem; font-size: 0.88rem;">
+                Spieler scannen diesen Code mit der Handy-Kamera, tippen ihren Namen ein und erscheinen sofort in deiner Liste.
+            </p>
+
+            <div id="qr-offline-hint" class="warning-banner" style="text-align: left; margin-top: 0.5rem; margin-bottom: 0.5rem;"></div>
+
+            <div id="qr-custom-url-wrap" style="text-align: left; margin: 0.75rem 0; display: none;">
+                <label for="input-custom-base-url">Öffentliche Web-Adresse der App (z. B. https://dein-turnier.netlify.app)</label>
+                <div style="display: flex; gap: 0.5rem;">
+                    <input type="text" id="input-custom-base-url" placeholder="https://...">
+                    <button id="btn-apply-custom-url" class="btn btn-primary btn-sm" style="white-space: nowrap;">QR erstellen</button>
+                </div>
+            </div>
+
+            <div class="qr-canvas-wrap">
+                <div id="qr-code-container"></div>
+            </div>
+
+            <div style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0.4rem;">
+                Turnier-Code: <strong id="qr-room-code" style="color: var(--accent-amber);">---</strong>
+            </div>
+
+            <div class="checkin-link-row">
+                <input type="text" id="input-checkin-url" readonly>
+                <button id="btn-copy-checkin-url" class="btn btn-secondary btn-sm" style="white-space: nowrap;">Kopieren</button>
+            </div>
+
+            <label style="display: flex; align-items: center; gap: 0.5rem; justify-content: center; cursor: pointer; margin: 0.5rem 0; color: var(--text-main);">
+                <input type="checkbox" id="chk-replace-placeholders" checked style="width: auto;">
+                <span style="font-size: 0.82rem;">Platzhalter („Spieler 1“, „Spieler 2“...) automatisch ersetzen</span>
+            </label>
+
+            <div class="qr-recent-list">
+                <div style="font-weight: 700; color: var(--text-muted); font-size: 0.78rem; text-transform: uppercase;">
+                    Per QR eingecheckt (<span id="qr-checkin-count">0</span>):
+                </div>
+                <div id="qr-recent-tags" class="qr-recent-tags">
+                    <span style="color: var(--text-muted); font-size: 0.82rem;">Noch keine Anmeldungen eingegangen...</span>
+                </div>
+            </div>
+
+            <div class="modal-actions" style="justify-content: space-between; flex-wrap: wrap;">
+                <button id="btn-test-checkin" class="btn btn-teal btn-sm">Check-in Ansicht testen</button>
+                <button id="btn-close-qr" class="btn btn-secondary btn-sm">Schließen</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bestätigungs-Modal (Ersetzt native confirm-Dialoge) -->
+    <div id="confirm-modal" class="modal-overlay" role="dialog" aria-modal="true">
+        <div class="modal-box">
+            <h3 id="modal-title">Bist du sicher?</h3>
+            <p id="modal-message">Diese Aktion kann nicht rückgängig gemacht werden.</p>
+            <div class="modal-actions">
+                <button id="modal-cancel" class="btn btn-secondary btn-sm">Abbrechen</button>
+                <button id="modal-confirm" class="btn btn-danger btn-sm">Bestätigen</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container"></div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, addDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        /* ==========================================================================
+           Zustand & Live-Synchronisation (Cloud & In-Memory)
+           ========================================================================== */
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let peer = null;
+        let syncMode = 'local'; // 'cloud' | 'p2p' | 'local'
+        let saveTimer = null;
+        let unsubscribeCheckins = null;
+        const processedCheckinIds = new Set();
+        let checkedInNames = [];
+
+        function generateRoomCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = 'VB-';
+            for (let i = 0; i < 4; i++) {
+                code += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return code;
+        }
+
+        // Raum-ID aus URL lesen oder neu erzeugen
+        const urlParams = new URLSearchParams(window.location.search);
+        const checkinRoomParam = urlParams.get('checkin');
+        const isCheckinModeInitial = Boolean(checkinRoomParam);
+        let roomId = checkinRoomParam || urlParams.get('room') || generateRoomCode();
+
+        // Turnier-Code in der Adresszeile behalten, damit ein Neuladen den QR-Code nicht ändert
+        if (!isCheckinModeInitial && /^https?:\/\//i.test(window.location.href)) {
+            try {
+                const currentUrl = new URL(window.location.href);
+                if (!currentUrl.searchParams.get('room')) {
+                    currentUrl.searchParams.set('room', roomId);
+                    window.history.replaceState(null, '', currentUrl.toString());
+                }
+            } catch (e) {
+                // In geschützten Vorschau-Umgebungen ignorieren
+            }
+        }
+
+        const defaultState = () => {
+            const players = [];
+            for (let i = 1; i <= 30; i++) {
+                players.push({ id: i, name: `Spieler ${i}` });
+            }
+            return {
+                roomId: roomId,
+                courtCount: 3,
+                teamSize: 4,
+                refsPerCourt: 2,
+                players: players,
+                rounds: [],          // Jede Runde: { number, completed, courts: [ { courtNumber, referees: [ids], teamA: [ids], teamB: [ids], scoreA, scoreB } ], sittingOut: [ids] }
+                activeRoundIndex: -1 // Index der aktuell angezeigten Runde
+            };
+        };
+
+        let state = defaultState();
+        let confirmCallback = null;
+
+        function repairDuplicatePlayerIds(data) {
+            const seen = new Set();
+            const duplicatePools = new Map();
+            let maxId = data.players.reduce((m, p) => Math.max(m, Number(p.id) || 0), 0);
+            let repaired = false;
+
+            data.players.forEach(p => {
+                const origId = p.id;
+                if (origId == null || seen.has(origId)) {
+                    maxId += 1;
+                    p.id = maxId;
+                    repaired = true;
+                    if (origId != null) {
+                        if (!duplicatePools.has(origId)) duplicatePools.set(origId, [origId]);
+                        duplicatePools.get(origId).push(p.id);
+                    }
+                }
+                seen.add(p.id);
+            });
+
+            if (repaired && Array.isArray(data.rounds)) {
+                data.rounds.forEach(round => {
+                    const usageCount = new Map();
+                    const mapId = (id) => {
+                        const pool = duplicatePools.get(id);
+                        if (!pool) return id;
+                        const idx = usageCount.get(id) || 0;
+                        usageCount.set(id, idx + 1);
+                        return pool[idx % pool.length];
+                    };
+
+                    if (Array.isArray(round.courts)) {
+                        round.courts.forEach(court => {
+                            if (Array.isArray(court.referees)) court.referees = court.referees.map(mapId);
+                            if (Array.isArray(court.teamA)) court.teamA = court.teamA.map(mapId);
+                            if (Array.isArray(court.teamB)) court.teamB = court.teamB.map(mapId);
+                        });
+                    }
+                    if (Array.isArray(round.sittingOut)) {
+                        round.sittingOut = round.sittingOut.map(mapId);
+                    }
+                });
+            }
+
+            return repaired;
+        }
+
+        function saveState() {
+            if (!db || !currentUser) return;
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(async () => {
+                if (!currentUser) return;
+                try {
+                    const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', roomId);
+                    await setDoc(docRef, {
+                        roomId: roomId,
+                        updatedAt: Date.now(),
+                        payload: JSON.stringify(state)
+                    });
+                } catch (e) {
+                    console.warn('Turnierstand konnte nicht online gespeichert werden:', e);
+                }
+            }, 350);
+        }
+
+        async function loadCloudState() {
+            if (!db || !currentUser) return;
+            try {
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'tournaments', roomId);
+                const snap = await getDoc(docRef);
+                if (snap.exists() && snap.data().payload) {
+                    const parsed = JSON.parse(snap.data().payload);
+                    if (Array.isArray(parsed.players) && parsed.courtCount >= 1) {
+                        if (typeof parsed.teamSize !== 'number') parsed.teamSize = 4;
+                        if (typeof parsed.refsPerCourt !== 'number') parsed.refsPerCourt = 2;
+                        repairDuplicatePlayerIds(parsed);
+                        state = parsed;
+                        renderPlayers();
+                        renderRounds();
+                        renderStandings();
+                    }
+                }
+            } catch (e) {
+                console.warn('Turnierstand konnte nicht geladen werden:', e);
+            }
+        }
+
+        function applyIncomingCheckin(name) {
+            const cleanName = String(name || '').trim();
+            if (!cleanName) return false;
+
+            // Prüfen, ob genau dieser Name schon in der Liste steht
+            const alreadyExists = state.players.some(p => p.name.trim().toLowerCase() === cleanName.toLowerCase());
+            if (alreadyExists) return false;
+
+            const replacePlaceholders = document.getElementById('chk-replace-placeholders')?.checked ?? true;
+            if (replacePlaceholders) {
+                const placeholderIdx = state.players.findIndex(p => /^Spieler\s+\d+$/i.test(p.name.trim()));
+                if (placeholderIdx !== -1) {
+                    state.players[placeholderIdx].name = cleanName;
+                    return true;
+                }
+            }
+
+            // Ansonsten als neuen Spieler anhängen
+            const maxId = state.players.reduce((m, p) => Math.max(m, Number(p.id) || 0), 0);
+            state.players.push({ id: maxId + 1, name: cleanName });
+            return true;
+        }
+
+        function updateQrRecentList() {
+            const countEl = document.getElementById('qr-checkin-count');
+            const tagsEl = document.getElementById('qr-recent-tags');
+            if (!countEl || !tagsEl) return;
+
+            countEl.textContent = String(checkedInNames.length);
+            if (checkedInNames.length === 0) {
+                tagsEl.innerHTML = '<span style="color: var(--text-muted); font-size: 0.82rem;">Noch keine Anmeldungen eingegangen...</span>';
+                return;
+            }
+            tagsEl.innerHTML = checkedInNames
+                .slice()
+                .reverse()
+                .map(n => `<span class="qr-tag">${escapeHtml(n)}</span>`)
+                .join('');
+        }
+
+        function startCheckinListener() {
+            if (!db || !currentUser) return;
+            if (unsubscribeCheckins) unsubscribeCheckins();
+
+            const checkinsCol = collection(db, 'artifacts', appId, 'public', 'data', 'checkins');
+            unsubscribeCheckins = onSnapshot(
+                checkinsCol,
+                (snapshot) => {
+                    const docsForRoom = [];
+                    snapshot.forEach(docSnap => {
+                        const data = docSnap.data();
+                        if (data && data.roomId === roomId && data.name) {
+                            docsForRoom.push({ id: docSnap.id, name: data.name, createdAt: data.createdAt || 0 });
+                        }
+                    });
+
+                    // In JS sortieren (älteste zuerst)
+                    docsForRoom.sort((a, b) => a.createdAt - b.createdAt);
+
+                    let newlyAdded = 0;
+                    let lastAddedName = '';
+
+                    docsForRoom.forEach(item => {
+                        if (!processedCheckinIds.has(item.id)) {
+                            processedCheckinIds.add(item.id);
+                            if (!checkedInNames.includes(item.name)) {
+                                checkedInNames.push(item.name);
+                            }
+                            if (applyIncomingCheckin(item.name)) {
+                                newlyAdded++;
+                                lastAddedName = item.name;
+                            }
+                        }
+                    });
+
+                    updateQrRecentList();
+
+                    if (newlyAdded > 0) {
+                        saveState();
+                        renderPlayers();
+                        renderStandings();
+                        showToast(
+                            newlyAdded === 1
+                                ? `Neuer QR-Check-in: ${lastAddedName} ist dabei!`
+                                : `${newlyAdded} neue Spieler per QR-Code eingecheckt!`
+                        );
+                    }
+                },
+                (error) => {
+                    console.warn('Live-Check-in Verbindung unterbrochen:', error);
+                }
+            );
+        }
+
+        async function initCloudSync() {
+            const statusLabel = document.getElementById('sync-status-label');
+            const qrStatus = document.getElementById('qr-live-status');
+            if (!firebaseConfig) {
+                initPeerSync();
+                return;
+            }
+            try {
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+
+                syncMode = 'cloud';
+                if (statusLabel) statusLabel.textContent = `Volleyball Manager • Live (${roomId})`;
+                if (qrStatus) qrStatus.textContent = 'Live verbunden';
+
+                if (!isCheckinModeInitial) {
+                    await loadCloudState();
+                    startCheckinListener();
+                }
+            } catch (e) {
+                console.warn('Cloud-Synchronisation nicht verfügbar, wechsle auf Direktverbindung:', e);
+                initPeerSync();
+            }
+        }
+
+        /* ==========================================================================
+           Direktverbindung (PeerJS / WebRTC) für selbst gehostete HTML-Datei
+           Funktioniert sofort ohne eigene Datenbank oder Server-Konfiguration!
+           ========================================================================== */
+        function getPeerHostId(code) {
+            return 'vb-schleife-' + String(code || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
+        }
+
+        function initPeerSync() {
+            const statusLabel = document.getElementById('sync-status-label');
+            const qrStatus = document.getElementById('qr-live-status');
+
+            if (typeof Peer === 'undefined') {
+                syncMode = 'local';
+                if (statusLabel) statusLabel.textContent = 'Volleyball Manager • Offline';
+                if (qrStatus) qrStatus.textContent = 'Offline';
+                return;
+            }
+
+            syncMode = 'p2p';
+
+            // Im Check-in-Modus (Handy) wird die Verbindung erst beim Absenden aufgebaut
+            if (isCheckinModeInitial) return;
+
+            if (statusLabel) statusLabel.textContent = `Volleyball Manager • Verbinde (${roomId})...`;
+            if (qrStatus) qrStatus.textContent = 'Verbinde...';
+
+            try {
+                peer = new Peer(getPeerHostId(roomId));
+
+                peer.on('open', () => {
+                    if (statusLabel) statusLabel.textContent = `Volleyball Manager • Live P2P (${roomId})`;
+                    if (qrStatus) qrStatus.textContent = 'Live bereit';
+                });
+
+                peer.on('connection', (conn) => {
+                    conn.on('data', (data) => {
+                        if (data && data.type === 'checkin' && data.name) {
+                            const cleanName = String(data.name).trim();
+                            if (!checkedInNames.includes(cleanName)) {
+                                checkedInNames.push(cleanName);
+                            }
+                            const added = applyIncomingCheckin(cleanName);
+                            updateQrRecentList();
+                            if (added) {
+                                renderPlayers();
+                                renderStandings();
+                                showToast(`Neuer QR-Check-in: ${cleanName} ist dabei!`);
+                            }
+                            try {
+                                conn.send({ type: 'ack', ok: true, name: cleanName });
+                            } catch (err) {
+                                console.warn('Bestätigung konnte nicht gesendet werden:', err);
+                            }
+                        }
+                    });
+                });
+
+                peer.on('disconnected', () => {
+                    if (qrStatus) qrStatus.textContent = 'Verbinde neu...';
+                    try { peer.reconnect(); } catch (e) {}
+                });
+
+                peer.on('error', (err) => {
+                    console.warn('PeerJS Hinweis:', err);
+                    if (err && err.type === 'unavailable-id') {
+                        // Falls der Raum-Code gerade belegt ist, neuen Code vergeben
+                        roomId = generateRoomCode();
+                        state.roomId = roomId;
+                        renderQrCode();
+                        initPeerSync();
+                    } else if (qrStatus) {
+                        qrStatus.textContent = 'Verbindungsproblem';
+                    }
+                });
+            } catch (e) {
+                console.warn('PeerJS konnte nicht gestartet werden:', e);
+                syncMode = 'local';
+                if (statusLabel) statusLabel.textContent = 'Volleyball Manager • Offline';
+            }
+        }
+
+        function sendCheckinViaPeer(targetRoomId, name) {
+            return new Promise((resolve, reject) => {
+                if (typeof Peer === 'undefined') {
+                    reject(new Error('Keine Internetverbindung für den Live-Check-in.'));
+                    return;
+                }
+
+                const tempPeer = new Peer();
+                let finished = false;
+                const timeout = setTimeout(() => {
+                    if (!finished) {
+                        finished = true;
+                        try { tempPeer.destroy(); } catch (e) {}
+                        reject(new Error('Turnier-Manager nicht erreichbar. Ist der Manager auf dem Laptop/Tablet geöffnet?'));
+                    }
+                }, 9000);
+
+                tempPeer.on('open', () => {
+                    const conn = tempPeer.connect(getPeerHostId(targetRoomId), { reliable: true });
+                    conn.on('open', () => {
+                        conn.send({ type: 'checkin', name: name });
+                    });
+                    conn.on('data', (resp) => {
+                        if (resp && resp.type === 'ack' && !finished) {
+                            finished = true;
+                            clearTimeout(timeout);
+                            setTimeout(() => { try { tempPeer.destroy(); } catch (e) {} }, 300);
+                            resolve(resp);
+                        }
+                    });
+                    conn.on('error', () => {
+                        if (!finished) {
+                            finished = true;
+                            clearTimeout(timeout);
+                            try { tempPeer.destroy(); } catch (e) {}
+                            reject(new Error('Verbindung zum Turnier-Manager fehlgeschlagen.'));
+                        }
+                    });
+                });
+
+                tempPeer.on('error', () => {
+                    if (!finished) {
+                        finished = true;
+                        clearTimeout(timeout);
+                        try { tempPeer.destroy(); } catch (e) {}
+                        reject(new Error('Turnier-Code nicht gefunden. Bitte prüfe, ob der Manager geöffnet ist.'));
+                    }
+                });
+            });
+        }
+
+        /* ==========================================================================
+           QR-Code Modal & Spieler-Check-in Ansicht
+           ========================================================================== */
+        let customBaseUrl = '';
+
+        function isPublicHttpUrl(url) {
+            if (!/^https?:\/\//i.test(url)) return false;
+            try {
+                const parsed = new URL(url);
+                const host = parsed.hostname.toLowerCase();
+                if (host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0') return false;
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        function buildCheckinUrl() {
+            const rawBase = customBaseUrl || window.location.href;
+            const base = rawBase.split('?')[0].split('#')[0];
+            return `${base}?checkin=${encodeURIComponent(roomId)}`;
+        }
+
+        function renderQrCode() {
+            const qrContainer = document.getElementById('qr-code-container');
+            const urlInput = document.getElementById('input-checkin-url');
+            const roomCodeEl = document.getElementById('qr-room-code');
+            const offlineHint = document.getElementById('qr-offline-hint');
+            const customUrlWrap = document.getElementById('qr-custom-url-wrap');
+
+            const checkinUrl = buildCheckinUrl();
+            urlInput.value = checkinUrl;
+            roomCodeEl.textContent = roomId;
+
+            const currentBase = (customBaseUrl || window.location.href).split('?')[0].split('#')[0];
+            const isPublic = isPublicHttpUrl(currentBase);
+
+            if (!isPublic) {
+                offlineHint.style.display = 'block';
+                offlineHint.innerHTML = '<strong>So aktivierst du den QR-Code in 30 Sekunden:</strong><br>1. Speichere diese HTML-Datei auf deinem PC als <code>index.html</code> (in einem leeren Ordner).<br>2. Ziehe den Ordner kostenlos auf <strong>app.netlify.com/drop</strong> (kein Account nötig).<br>3. Öffne den erzeugten <code>https://...</code>-Link – der QR-Code funktioniert dann sofort live für alle Handys!';
+                customUrlWrap.style.display = 'block';
+            } else {
+                offlineHint.style.display = 'none';
+                customUrlWrap.style.display = customBaseUrl ? 'block' : 'none';
+            }
+
+            qrContainer.innerHTML = '';
+            if (!isPublic) {
+                qrContainer.innerHTML = '<div style="color:#0f172a; padding:1rem; max-width:210px; font-size:0.84rem; font-weight:600;">Kein öffentlicher Link aktiv.<br><br>Bitte oben eine echte <code>https://</code>-Adresse eingeben oder die App über einen öffentlichen Link öffnen.</div>';
+            } else if (typeof QRCode !== 'undefined') {
+                new QRCode(qrContainer, {
+                    text: checkinUrl,
+                    width: 210,
+                    height: 210,
+                    colorDark: '#0f172a',
+                    colorLight: '#ffffff',
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+            } else {
+                qrContainer.innerHTML = '<div style="color:#0f172a; padding:1rem; font-size:0.85rem;">QR-Code konnte nicht geladen werden (offline). Nutze den Link unten.</div>';
+            }
+        }
+
+        function openQrModal() {
+            const modal = document.getElementById('qr-modal');
+            renderQrCode();
+            updateQrRecentList();
+            modal.classList.add('open');
+        }
+
+        function showCheckinScreen(allowBackToManager = false) {
+            document.querySelector('header').style.display = 'none';
+            document.querySelector('main').style.display = 'none';
+            document.getElementById('qr-modal').classList.remove('open');
+
+            const view = document.getElementById('checkin-view');
+            view.classList.add('active');
+            document.getElementById('checkin-room-display').textContent = roomId;
+            document.getElementById('checkin-back-wrap').style.display = allowBackToManager ? 'block' : 'none';
+            document.getElementById('checkin-form').style.display = 'block';
+            document.getElementById('checkin-success').style.display = 'none';
+            document.getElementById('input-checkin-name').value = '';
+            document.getElementById('input-checkin-name').focus();
+        }
+
+        function showManagerScreen() {
+            document.getElementById('checkin-view').classList.remove('active');
+            document.querySelector('header').style.display = '';
+            document.querySelector('main').style.display = '';
+            renderPlayers();
+            renderStandings();
+        }
+
+        document.getElementById('btn-open-qr').addEventListener('click', openQrModal);
+        document.getElementById('btn-close-qr').addEventListener('click', () => {
+            document.getElementById('qr-modal').classList.remove('open');
+        });
+
+        document.getElementById('btn-apply-custom-url').addEventListener('click', () => {
+            const val = document.getElementById('input-custom-base-url').value.trim();
+            if (!isPublicHttpUrl(val)) {
+                showToast('Bitte eine gültige öffentliche Adresse mit https:// eingeben.', 'warning');
+                return;
+            }
+            customBaseUrl = val;
+            renderQrCode();
+            showToast('QR-Code wurde mit deiner Web-Adresse aktualisiert!');
+        });
+
+        document.getElementById('btn-copy-checkin-url').addEventListener('click', () => {
+            const urlInput = document.getElementById('input-checkin-url');
+            urlInput.select();
+            urlInput.setSelectionRange(0, 99999);
+            try {
+                document.execCommand('copy');
+                showToast('Check-in Link in die Zwischenablage kopiert!');
+            } catch (e) {
+                showToast('Bitte Link manuell kopieren.', 'warning');
+            }
+        });
+
+        document.getElementById('btn-test-checkin').addEventListener('click', () => {
+            showCheckinScreen(true);
+        });
+
+        document.getElementById('btn-back-to-manager').addEventListener('click', () => {
+            showManagerScreen();
+        });
+
+        document.getElementById('btn-checkin-another').addEventListener('click', () => {
+            document.getElementById('checkin-success').style.display = 'none';
+            document.getElementById('checkin-form').style.display = 'block';
+            document.getElementById('input-checkin-name').value = '';
+            document.getElementById('input-checkin-name').focus();
+        });
+
+        document.getElementById('checkin-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const input = document.getElementById('input-checkin-name');
+            const submitBtn = document.getElementById('btn-submit-checkin');
+            const name = input.value.trim();
+
+            if (name.length < 2) {
+                showToast('Bitte gib einen gültigen Namen ein.', 'warning');
+                return;
+            }
+
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Wird gesendet...';
+
+            try {
+                if (syncMode === 'cloud' && db && currentUser) {
+                    const checkinsCol = collection(db, 'artifacts', appId, 'public', 'data', 'checkins');
+                    await addDoc(checkinsCol, {
+                        roomId: roomId,
+                        name: name,
+                        createdAt: Date.now(),
+                        uid: currentUser.uid
+                    });
+                } else if (syncMode === 'p2p' && isCheckinModeInitial) {
+                    await sendCheckinViaPeer(roomId, name);
+                } else {
+                    // Lokaler Fallback (z. B. im Vorschau-Testmodus auf demselben Gerät)
+                    if (!checkedInNames.includes(name)) checkedInNames.push(name);
+                    applyIncomingCheckin(name);
+                    updateQrRecentList();
+                }
+
+                document.getElementById('checkin-form').style.display = 'none';
+                document.getElementById('checkin-success-text').textContent = `Du bist dabei, ${name}! Dein Name wurde automatisch in die Spielerliste eingetragen.`;
+                document.getElementById('checkin-success').style.display = 'block';
+                showToast(`${name} erfolgreich eingecheckt!`);
+            } catch (err) {
+                console.error('Check-in Fehler:', err);
+                showToast(err?.message || 'Anmeldung fehlgeschlagen. Bitte erneut versuchen.', 'error');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Jetzt anmelden';
+            }
+        });
+
+        /* ==========================================================================
+           Hilfsfunktionen: Toast & Modal
+           ========================================================================== */
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(100%)';
+                setTimeout(() => toast.remove(), 250);
+            }, 3000);
+        }
+
+        function openConfirmModal(title, message, onConfirm) {
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-message').textContent = message;
+            confirmCallback = onConfirm;
+            document.getElementById('confirm-modal').classList.add('open');
+        }
+
+        document.getElementById('modal-cancel').addEventListener('click', () => {
+            document.getElementById('confirm-modal').classList.remove('open');
+            confirmCallback = null;
+        });
+
+        document.getElementById('modal-confirm').addEventListener('click', () => {
+            document.getElementById('confirm-modal').classList.remove('open');
+            if (typeof confirmCallback === 'function') confirmCallback();
+            confirmCallback = null;
+        });
+
+        /* ==========================================================================
+           Tab-Navigation
+           ========================================================================== */
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const target = btn.dataset.tab;
+                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+                btn.classList.add('active');
+                document.getElementById(`tab-${target}`).classList.add('active');
+
+                if (target === 'standings') renderStandings();
+                if (target === 'rounds') renderRounds();
+                if (target === 'players') renderPlayers();
+            });
+        });
+
+        /* ==========================================================================
+           TAB 1: Spieler-Verwaltung
+           ========================================================================== */
+        function updateSetupPreview() {
+            const pCount = Math.max(4, Math.min(120, parseInt(document.getElementById('input-player-count').value, 10) || state.players.length));
+            const cCount = Math.max(1, Math.min(20, parseInt(document.getElementById('input-court-count').value, 10) || state.courtCount));
+            const tSize = parseInt(document.getElementById('select-team-size').value, 10) || state.teamSize;
+            const rPerCourt = parseInt(document.getElementById('select-ref-count').value, 10);
+            const refsPerC = isNaN(rPerCourt) ? state.refsPerCourt : rPerCourt;
+
+            const neededActive = cCount * 2 * tSize;
+            const neededRefs = cCount * refsPerC;
+            const totalNeeded = neededActive + neededRefs;
+            const pauseCount = pCount - totalNeeded;
+
+            const summary = document.getElementById('setup-summary');
+            const warning = document.getElementById('setup-warning');
+
+            if (pauseCount >= 0) {
+                summary.innerHTML = `
+                    <div class="info-pill"><strong>${neededActive} aktive Spieler</strong> (${cCount} Felder &times; ${tSize} vs. ${tSize})</div>
+                    <div class="info-pill"><strong>${neededRefs} Schiedsrichter</strong> (${refsPerC} pro Feld)</div>
+                    <div class="info-pill"><strong>${pauseCount} Pause</strong>${pauseCount === 0 ? ' (Perfekt aufgeteilt!)' : ' (rotiert fair)'}</div>
+                `;
+                warning.style.display = 'none';
+                warning.textContent = '';
+            } else {
+                const missing = Math.abs(pauseCount);
+                const maxCourts = Math.floor(pCount / (2 * tSize + refsPerC));
+                const maxActive = maxCourts * 2 * tSize;
+                const maxRefs = maxCourts * refsPerC;
+                const rest = pCount - (maxActive + maxRefs);
+
+                summary.innerHTML = `
+                    <div class="info-pill"><strong>${neededActive} aktive Spieler</strong> benötigt</div>
+                    <div class="info-pill"><strong>${neededRefs} Schiedsrichter</strong> benötigt</div>
+                    <div class="info-pill" style="border-color: var(--accent-amber); color: #fde68a;"><strong>${missing} Spieler fehlen</strong></div>
+                `;
+                warning.style.display = 'block';
+                warning.textContent = maxCourts >= 1
+                    ? `Für ${cCount} Felder à ${tSize} vs. ${tSize}${refsPerC > 0 ? ` + ${neededRefs} Schiedsrichter` : ''} werden ${totalNeeded} Spieler benötigt. Du hast ${pCount} Spieler – schlage vor: ${maxCourts} ${maxCourts === 1 ? 'Feld' : 'Felder'} (${maxActive} aktiv) + ${maxRefs} Schiedsrichter + ${rest} Pause.`
+                    : `Du hast ${pCount} Spieler, aber für 1 Feld à ${tSize} vs. ${tSize} (${2 * tSize + refsPerC} Spieler inkl. Schiedsrichter) fehlen ${2 * tSize + refsPerC - pCount} Spieler. Bitte Teamgröße oder Schiedsrichter reduzieren.`;
+            }
+        }
+
+        function renderPlayers() {
+            document.getElementById('input-player-count').value = state.players.length;
+            document.getElementById('input-court-count').value = state.courtCount;
+            document.getElementById('select-team-size').value = String(state.teamSize);
+            document.getElementById('select-ref-count').value = String(state.refsPerCourt);
+
+            updateSetupPreview();
+
+            const grid = document.getElementById('players-grid');
+            grid.innerHTML = '';
+            state.players.forEach((player, idx) => {
+                const item = document.createElement('div');
+                item.className = 'player-input-item';
+
+                const num = document.createElement('span');
+                num.className = 'player-num';
+                num.textContent = `${idx + 1}.`;
+
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.value = player.name;
+                input.placeholder = `Spieler ${idx + 1}`;
+                input.addEventListener('change', (e) => {
+                    const val = e.target.value.trim();
+                    state.players[idx].name = val || `Spieler ${idx + 1}`;
+                    saveState();
+                    renderStandings();
+                });
+
+                item.appendChild(num);
+                item.appendChild(input);
+                grid.appendChild(item);
+            });
+        }
+
+        ['input-player-count', 'input-court-count', 'select-team-size', 'select-ref-count'].forEach(id => {
+            document.getElementById(id).addEventListener('input', updateSetupPreview);
+            document.getElementById(id).addEventListener('change', updateSetupPreview);
+        });
+
+        document.getElementById('btn-apply-settings').addEventListener('click', () => {
+            const newPlayerCount = Math.max(4, Math.min(120, parseInt(document.getElementById('input-player-count').value, 10) || 30));
+            const newCourtCount = Math.max(1, Math.min(20, parseInt(document.getElementById('input-court-count').value, 10) || 3));
+            const newTeamSize = Math.max(2, Math.min(6, parseInt(document.getElementById('select-team-size').value, 10) || 4));
+            const newRefsPerCourt = Math.max(0, Math.min(2, parseInt(document.getElementById('select-ref-count').value, 10)));
+
+            if (newPlayerCount > state.players.length) {
+                let nextId = state.players.reduce((m, p) => Math.max(m, p.id), 0) + 1;
+                const startCount = state.players.length;
+                for (let i = startCount + 1; i <= newPlayerCount; i++) {
+                    state.players.push({ id: nextId++, name: `Spieler ${i}` });
+                }
+            } else if (newPlayerCount < state.players.length) {
+                state.players = state.players.slice(0, newPlayerCount);
+            }
+
+            state.courtCount = newCourtCount;
+            state.teamSize = newTeamSize;
+            state.refsPerCourt = isNaN(newRefsPerCourt) ? 2 : newRefsPerCourt;
+            saveState();
+            renderPlayers();
+            showToast(`Gespeichert: ${newPlayerCount} Spieler, ${newCourtCount} Felder (${newTeamSize} vs. ${newTeamSize}), ${state.refsPerCourt} Schiedsrichter/Feld.`);
+        });
+
+        document.getElementById('btn-add-player').addEventListener('click', () => {
+            const maxId = state.players.reduce((m, p) => Math.max(m, p.id), 0);
+            const nextNum = state.players.length + 1;
+            state.players.push({ id: maxId + 1, name: `Spieler ${nextNum}` });
+            saveState();
+            renderPlayers();
+            showToast(`Spieler ${nextNum} hinzugefügt.`);
+        });
+
+        // Bulk-Import
+        document.getElementById('btn-toggle-bulk').addEventListener('click', () => {
+            const box = document.getElementById('bulk-container');
+            const isHidden = box.style.display === 'none';
+            box.style.display = isHidden ? 'block' : 'none';
+            if (isHidden) {
+                document.getElementById('textarea-bulk').value = state.players.map(p => p.name).join('\n');
+            }
+        });
+
+        document.getElementById('btn-cancel-bulk').addEventListener('click', () => {
+            document.getElementById('bulk-container').style.display = 'none';
+        });
+
+        document.getElementById('btn-import-bulk').addEventListener('click', () => {
+            const raw = document.getElementById('textarea-bulk').value;
+            const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
+            if (lines.length < 4) {
+                showToast('Bitte mindestens 4 Spielernamen eingeben.', 'warning');
+                return;
+            }
+            state.players = lines.map((name, idx) => ({ id: idx + 1, name }));
+            document.getElementById('bulk-container').style.display = 'none';
+            saveState();
+            renderPlayers();
+            showToast(`${lines.length} Spieler erfolgreich übernommen!`);
+        });
+
+        /* ==========================================================================
+           Intelligenter Zufallsgenerator (Soft-Constraint: Minimiert Wiederholungen)
+           ========================================================================== */
+        function buildTeammateHistory(excludeRoundIndex = -1) {
+            const counts = new Map();
+            const pairKey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+
+            state.rounds.forEach((round, idx) => {
+                if (idx === excludeRoundIndex) return;
+                round.courts.forEach(court => {
+                    [court.teamA, court.teamB].forEach(team => {
+                        for (let i = 0; i < team.length; i++) {
+                            for (let j = i + 1; j < team.length; j++) {
+                                const k = pairKey(team[i], team[j]);
+                                counts.set(k, (counts.get(k) || 0) + 1);
+                            }
+                        }
+                    });
+                });
+            });
+            return { counts, pairKey };
+        }
+
+        function buildRefereeCounts(excludeRoundIndex = -1) {
+            const refCounts = new Map();
+            state.players.forEach(p => refCounts.set(p.id, 0));
+
+            state.rounds.forEach((round, idx) => {
+                if (idx === excludeRoundIndex) return;
+                round.courts.forEach(court => {
+                    if (Array.isArray(court.referees)) {
+                        court.referees.forEach(id => {
+                            if (refCounts.has(id)) {
+                                refCounts.set(id, refCounts.get(id) + 1);
+                            }
+                        });
+                    }
+                });
+            });
+            return refCounts;
+        }
+
+        function buildPauseCounts(excludeRoundIndex = -1) {
+            const pauseCounts = new Map();
+            state.players.forEach(p => pauseCounts.set(p.id, 0));
+
+            state.rounds.forEach((round, idx) => {
+                if (idx === excludeRoundIndex) return;
+                if (Array.isArray(round.sittingOut)) {
+                    round.sittingOut.forEach(id => {
+                        if (pauseCounts.has(id)) {
+                            pauseCounts.set(id, pauseCounts.get(id) + 1);
+                        }
+                    });
+                }
+            });
+            return pauseCounts;
+        }
+
+        function shuffleArray(arr) {
+            const a = arr.slice();
+            for (let i = a.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [a[i], a[j]] = [a[j], a[i]];
+            }
+            return a;
+        }
+
+        function generateSmartRound(roundNumber, excludeRoundIndex = -1) {
+            const totalTeams = state.courtCount * 2;
+            const playerIds = state.players.map(p => p.id);
+            const refsPerCourt = state.refsPerCourt;
+            const targetActiveCount = totalTeams * state.teamSize;
+            const targetRefCount = state.courtCount * refsPerCourt;
+
+            // 1. Faire Schiedsrichter-Auswahl (nach wenigsten bisherigen Pfiffen)
+            const refCounts = buildRefereeCounts(excludeRoundIndex);
+            const actualRefCount = Math.min(targetRefCount, Math.max(0, playerIds.length - totalTeams));
+            let selectedRefs = [];
+            let afterRefPool = playerIds.slice();
+
+            if (actualRefCount > 0) {
+                const shuffledForRefs = shuffleArray(playerIds);
+                shuffledForRefs.sort((a, b) => (refCounts.get(a) || 0) - (refCounts.get(b) || 0));
+                selectedRefs = shuffleArray(shuffledForRefs.slice(0, actualRefCount));
+                const refSet = new Set(selectedRefs);
+                afterRefPool = playerIds.filter(id => !refSet.has(id));
+            }
+
+            // 2. Faire Pausen-Auswahl (falls mehr Spieler als aktive Plätze vorhanden sind)
+            const perTeam = Math.min(state.teamSize, Math.floor(afterRefPool.length / totalTeams));
+            const activeCount = perTeam * totalTeams;
+            const pauseNeeded = Math.max(0, afterRefPool.length - activeCount);
+
+            let sittingOut = [];
+            let activePlayers = afterRefPool.slice();
+
+            if (pauseNeeded > 0) {
+                const pauseCounts = buildPauseCounts(excludeRoundIndex);
+                const shuffledForPause = shuffleArray(afterRefPool);
+                shuffledForPause.sort((a, b) => (pauseCounts.get(a) || 0) - (pauseCounts.get(b) || 0));
+                sittingOut = shuffledForPause.slice(0, pauseNeeded);
+                const pauseSet = new Set(sittingOut);
+                activePlayers = afterRefPool.filter(id => !pauseSet.has(id));
+            }
+
+            // 3. Aktive Spieler mit minimalen Team-Wiederholungen auf die Felder verteilen
+            const { counts, pairKey } = buildTeammateHistory(excludeRoundIndex);
+            const ITERATIONS = 200;
+
+            let bestShuffle = activePlayers.slice();
+            let bestPenalty = Infinity;
+
+            for (let iter = 0; iter < ITERATIONS; iter++) {
+                const shuffled = shuffleArray(activePlayers);
+                let penalty = 0;
+
+                for (let t = 0; t < totalTeams; t++) {
+                    const start = t * perTeam;
+                    for (let i = 0; i < perTeam; i++) {
+                        for (let j = i + 1; j < perTeam; j++) {
+                            const p1 = shuffled[start + i];
+                            const p2 = shuffled[start + j];
+                            const prev = counts.get(pairKey(p1, p2)) || 0;
+                            penalty += prev * prev; // Quadratisch bestrafen für gleichmäßigere Durchmischung
+                        }
+                    }
+                }
+
+                if (penalty < bestPenalty) {
+                    bestPenalty = penalty;
+                    bestShuffle = shuffled;
+                    if (penalty === 0) break;
+                }
+            }
+
+            const courts = [];
+            for (let c = 0; c < state.courtCount; c++) {
+                const baseA = (c * 2) * perTeam;
+                const baseB = (c * 2 + 1) * perTeam;
+                const courtRefs = refsPerCourt > 0
+                    ? selectedRefs.slice(c * refsPerCourt, (c + 1) * refsPerCourt)
+                    : [];
+                courts.push({
+                    courtNumber: c + 1,
+                    referees: courtRefs,
+                    teamA: bestShuffle.slice(baseA, baseA + perTeam),
+                    teamB: bestShuffle.slice(baseB, baseB + perTeam),
+                    scoreA: '',
+                    scoreB: ''
+                });
+            }
+
+            return {
+                number: roundNumber,
+                completed: false,
+                courts,
+                sittingOut
+            };
+        }
+
+        /* ==========================================================================
+           TAB 2: Turnier / Runden Rendering & Aktionen
+           ========================================================================== */
+        function getPlayerName(id) {
+            const p = state.players.find(pl => pl.id === id);
+            return p ? p.name : `ID ${id}`;
+        }
+
+        function renderRounds() {
+            const titleEl = document.getElementById('current-round-title');
+            const subEl = document.getElementById('current-round-subtitle');
+            const courtsEl = document.getElementById('courts-container');
+            const historyBox = document.getElementById('history-container');
+            const historyList = document.getElementById('history-list');
+            const reshuffleBtn = document.getElementById('btn-reshuffle');
+            const footerActions = document.getElementById('round-footer-actions');
+
+            if (state.rounds.length === 0) {
+                titleEl.textContent = 'Noch keine Runde gestartet';
+                subEl.textContent = 'Klicke auf „Neue Runde auslosen“, um alle Spieler zufällig auf die Felder zu verteilen.';
+                courtsEl.innerHTML = '';
+                historyBox.style.display = 'none';
+                reshuffleBtn.style.display = 'none';
+                footerActions.style.display = 'none';
+                return;
+            }
+
+            if (state.activeRoundIndex < 0 || state.activeRoundIndex >= state.rounds.length) {
+                state.activeRoundIndex = state.rounds.length - 1;
+            }
+
+            const round = state.rounds[state.activeRoundIndex];
+            titleEl.textContent = `Runde ${round.number}` + (round.completed ? ' (Abgeschlossen)' : ' (Aktiv)');
+            subEl.textContent = round.sittingOut.length > 0
+                ? `Pause in dieser Runde: ${round.sittingOut.map(getPlayerName).join(', ')}`
+                : 'Alle Spieler sind in dieser Runde im Einsatz!';
+
+            reshuffleBtn.style.display = round.completed ? 'none' : 'inline-flex';
+            footerActions.style.display = 'flex';
+            document.getElementById('btn-complete-round').textContent = round.completed
+                ? 'Ergebnisse aktualisieren'
+                : 'Runde abschließen & Punkte werten';
+
+            // Historie rendern
+            historyBox.style.display = 'block';
+            historyList.innerHTML = '';
+            state.rounds.forEach((r, idx) => {
+                const chip = document.createElement('button');
+                chip.className = `history-chip ${idx === state.activeRoundIndex ? 'active' : ''}`;
+                chip.textContent = `Runde ${r.number} ${r.completed ? '✓' : '•'}`;
+                chip.addEventListener('click', () => {
+                    state.activeRoundIndex = idx;
+                    renderRounds();
+                });
+                historyList.appendChild(chip);
+            });
+
+            // Felder rendern
+            courtsEl.innerHTML = '';
+            round.courts.forEach((court, cIdx) => {
+                const card = document.createElement('div');
+                card.className = 'court-card';
+                const hasScore = court.scoreA !== '' && court.scoreB !== '';
+
+                card.innerHTML = `
+                    <div class="court-header">
+                        <span class="court-title">Feld ${court.courtNumber}</span>
+                        <span class="court-status ${round.completed || hasScore ? 'done' : ''}">
+                            ${round.completed ? 'Gewertet' : (hasScore ? 'Bereit' : 'Offen')}
+                        </span>
+                    </div>
+                    <div class="court-body">
+                        ${Array.isArray(court.referees) && court.referees.length > 0 ? `
+                        <div class="referee-box">
+                            <span class="referee-label">Schiedsgericht (${court.referees.length} ${court.referees.length === 1 ? 'Person' : 'Personen'})</span>
+                            <span class="referee-names">
+                                ${court.referees.map(id => escapeHtml(getPlayerName(id))).join(' &amp; ')}
+                            </span>
+                        </div>
+                        ` : ''}
+                        <div class="teams-split">
+                            <div class="team-box team-a">
+                                <div class="team-label">Team A</div>
+                                <ul class="player-list">
+                                    ${court.teamA.map(id => `<li>${escapeHtml(getPlayerName(id))}</li>`).join('')}
+                                </ul>
+                            </div>
+                            <div class="team-box team-b">
+                                <div class="team-label">Team B</div>
+                                <ul class="player-list">
+                                    ${court.teamB.map(id => `<li>${escapeHtml(getPlayerName(id))}</li>`).join('')}
+                                </ul>
+                            </div>
+                        </div>
+                        <div class="score-box">
+                            <input type="number" min="0" max="99" class="score-input" placeholder="0"
+                                   data-court="${cIdx}" data-team="A" value="${court.scoreA}">
+                            <span class="score-sep">:</span>
+                            <input type="number" min="0" max="99" class="score-input" placeholder="0"
+                                   data-court="${cIdx}" data-team="B" value="${court.scoreB}">
+                        </div>
+                    </div>
+                `;
+                courtsEl.appendChild(card);
+            });
+
+            // Event-Listener für direkte Ergebniseingabe
+            courtsEl.querySelectorAll('.score-input').forEach(inp => {
+                inp.addEventListener('input', (e) => {
+                    const cIdx = parseInt(e.target.dataset.court, 10);
+                    const team = e.target.dataset.team;
+                    const val = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0);
+                    if (team === 'A') round.courts[cIdx].scoreA = val;
+                    else round.courts[cIdx].scoreB = val;
+                    saveState();
+                });
+            });
+        }
+
+        function escapeHtml(str) {
+            return String(str).replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
+            }[m]));
+        }
+
+        document.getElementById('btn-new-round').addEventListener('click', () => {
+            const newRound = generateSmartRound(state.rounds.length + 1);
+            state.rounds.push(newRound);
+            state.activeRoundIndex = state.rounds.length - 1;
+            saveState();
+            renderRounds();
+            showToast(`Runde ${newRound.number} wurde zufällig ausgelost!`);
+        });
+
+        document.getElementById('btn-reshuffle').addEventListener('click', () => {
+            if (state.activeRoundIndex < 0) return;
+            const current = state.rounds[state.activeRoundIndex];
+            if (current.completed) return;
+            state.rounds[state.activeRoundIndex] = generateSmartRound(current.number, state.activeRoundIndex);
+            saveState();
+            renderRounds();
+            showToast(`Runde ${current.number} wurde neu gemischt.`);
+        });
+
+        document.getElementById('btn-complete-round').addEventListener('click', () => {
+            if (state.activeRoundIndex < 0) return;
+            const round = state.rounds[state.activeRoundIndex];
+
+            const missing = round.courts.some(c => c.scoreA === '' || c.scoreB === '');
+            if (missing) {
+                showToast('Bitte trage auf allen Feldern ein Ergebnis ein.', 'warning');
+                return;
+            }
+
+            round.completed = true;
+            saveState();
+            renderRounds();
+            renderStandings();
+            showToast(`Runde ${round.number} gespeichert & Rangliste aktualisiert!`);
+        });
+
+        /* ==========================================================================
+           TAB 3: Live-Rangliste & CSV-Export
+           ========================================================================== */
+        function calculateStandings() {
+            const stats = new Map();
+            state.players.forEach(p => {
+                stats.set(p.id, {
+                    id: p.id,
+                    name: p.name,
+                    games: 0,
+                    referees: 0,
+                    pauses: 0,
+                    wins: 0,
+                    draws: 0,
+                    losses: 0,
+                    scored: 0,
+                    conceded: 0,
+                    matchPoints: 0
+                });
+            });
+
+            state.rounds.forEach(round => {
+                // Pfiffe & Pausen zählen (sobald die Runde existiert)
+                round.courts.forEach(court => {
+                    if (Array.isArray(court.referees)) {
+                        court.referees.forEach(id => {
+                            const st = stats.get(id);
+                            if (st) st.referees++;
+                        });
+                    }
+                });
+
+                if (Array.isArray(round.sittingOut)) {
+                    round.sittingOut.forEach(id => {
+                        const st = stats.get(id);
+                        if (st) st.pauses++;
+                    });
+                }
+
+                if (!round.completed) return;
+                round.courts.forEach(court => {
+                    const sA = Number(court.scoreA);
+                    const sB = Number(court.scoreB);
+                    if (isNaN(sA) || isNaN(sB)) return;
+
+                    const winA = sA > sB;
+                    const winB = sB > sA;
+                    const draw = sA === sB;
+
+                    court.teamA.forEach(id => {
+                        const st = stats.get(id);
+                        if (!st) return;
+                        st.games++;
+                        st.scored += sA;
+                        st.conceded += sB;
+                        if (winA) { st.wins++; st.matchPoints += 2; }
+                        else if (draw) { st.draws++; st.matchPoints += 1; }
+                        else { st.losses++; }
+                    });
+
+                    court.teamB.forEach(id => {
+                        const st = stats.get(id);
+                        if (!st) return;
+                        st.games++;
+                        st.scored += sB;
+                        st.conceded += sA;
+                        if (winB) { st.wins++; st.matchPoints += 2; }
+                        else if (draw) { st.draws++; st.matchPoints += 1; }
+                        else { st.losses++; }
+                    });
+                });
+            });
+
+            return Array.from(stats.values()).sort((a, b) => {
+                if (b.matchPoints !== a.matchPoints) return b.matchPoints - a.matchPoints;
+                const diffA = a.scored - a.conceded;
+                const diffB = b.scored - b.conceded;
+                if (diffB !== diffA) return diffB - diffA;
+                if (b.scored !== a.scored) return b.scored - a.scored;
+                return a.name.localeCompare(b.name, 'de');
+            });
+        }
+
+        function renderStandings() {
+            const tbody = document.getElementById('standings-body');
+            const rows = calculateStandings();
+            tbody.innerHTML = '';
+
+            rows.forEach((p, idx) => {
+                const diff = p.scored - p.conceded;
+                const diffStr = diff > 0 ? `+${diff}` : `${diff}`;
+                const diffClass = diff > 0 ? 'diff-pos' : (diff < 0 ? 'diff-neg' : '');
+                const rankClass = idx === 0 ? 'rank-1' : (idx === 1 ? 'rank-2' : (idx === 2 ? 'rank-3' : ''));
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td><span class="rank-badge ${rankClass}">${idx + 1}</span></td>
+                    <td style="font-weight: 600;">${escapeHtml(p.name)}</td>
+                    <td>${p.games}</td>
+                    <td>${p.wins}</td>
+                    <td style="font-weight: 800; color: var(--accent-amber);">${p.matchPoints}</td>
+                    <td class="${diffClass}">${diffStr}</td>
+                    <td>${p.scored} : ${p.conceded}</td>
+                    <td style="font-weight: 700; color: #c4b5fd;">${p.referees}</td>
+                    <td style="font-weight: 600; color: var(--text-muted);">${p.pauses}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        document.getElementById('btn-export-csv').addEventListener('click', () => {
+            const rows = calculateStandings();
+            const header = ['Platz', 'Name', 'Spiele', 'Siege', 'Wertungspunkte', 'Differenz', 'Erzielte Punkte', 'Kassierte Punkte', 'Pfiffe', 'Pausen'];
+            const csvLines = [header.join(';')];
+
+            rows.forEach((p, idx) => {
+                const diff = p.scored - p.conceded;
+                csvLines.push([
+                    idx + 1,
+                    `"${p.name.replace(/"/g, '""')}"`,
+                    p.games,
+                    p.wins,
+                    p.matchPoints,
+                    diff,
+                    p.scored,
+                    p.conceded,
+                    p.referees,
+                    p.pauses
+                ].join(';'));
+            });
+
+            const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `volleyball_rangliste_${new Date().toISOString().slice(0, 10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('CSV-Datei wurde heruntergeladen.');
+        });
+
+        document.getElementById('btn-reset-tournament').addEventListener('click', () => {
+            openConfirmModal(
+                'Turnier zurücksetzen?',
+                'Alle gespielten Runden und Ergebnisse werden unwiderruflich gelöscht. Die Spielerliste bleibt erhalten.',
+                () => {
+                    state.rounds = [];
+                    state.activeRoundIndex = -1;
+                    saveState();
+                    renderRounds();
+                    renderStandings();
+                    showToast('Turnier wurde zurückgesetzt.', 'warning');
+                }
+            );
+        });
+
+        /* ==========================================================================
+           Initialisierung beim Laden
+           ========================================================================== */
+        if (isCheckinModeInitial) {
+            showCheckinScreen(false);
+        } else {
+            renderPlayers();
+            renderRounds();
+            renderStandings();
+        }
+        initCloudSync();
+    </script>
+</body>
+</html>
